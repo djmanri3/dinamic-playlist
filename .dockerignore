@@ -1,0 +1,33 @@
+# Datos y salidas locales (se montan como volúmenes, no van en la imagen)
+music/
+playlists/
+playlist/
+logs/
+*.log
+music_database.db
+music_database.db.*
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Git y editores
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose.yaml
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

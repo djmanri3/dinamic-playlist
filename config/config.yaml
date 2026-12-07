@@ -1,0 +1,172 @@
+# Configuración del sistema de análisis musical y generación de playlists
+
+# Directorio de música
+music_directory: "music/"
+
+# Directorio de salida para playlists (formato .m3u8)
+output:
+  base_path: "playlists/"
+
+# Configuración de playlists
+min_songs_per_playlist: 3
+max_songs_per_playlist: 20
+
+# Categorías de ánimo
+mood_categories:
+  - alegre
+  - triste
+  - melancolico
+  - nostalgico
+  - romantico
+  - relajante
+  - energetico
+
+# Categorías de actividad
+activity_categories:
+  - entrenamiento
+  - conduccion
+  - concentracion
+  - trabajo
+  - descanso
+  - fiesta
+
+# Categorías por década
+decade_categories:
+  - "1980s"
+  - "1990s"
+  - "2000s"
+  - "2010s"
+  - "2020s"
+
+# Categorías por género
+genre_combinations:
+  - electronica_relajante
+  - rock_energico
+  - pop_nostalgico
+  - hip_hop_entrenamiento
+
+# Enriquecimiento de género online (Deezer / iTunes, sin API key)
+enrichment:
+  enabled: true
+  provider: "deezer"       # deezer (recomendado) o itunes
+  request_delay: 0.2       # segundos entre peticiones
+  timeout: 15
+  max_retries: 4
+  country: "US"
+
+# Playlists por género (se rellenan con el género obtenido online)
+genre_playlists:
+  electronica:
+    genres: ["electronic", "house", "dance", "techno", "trance", "edm", "electro",
+             "dubstep", "drum & bass", "dance/electronic", "big room",
+             "progressive house", "deep house", "tech house", "future bass",
+             "hardstyle", "bass"]
+  pop:
+    genres: ["pop", "k-pop", "j-pop", "singer/songwriter", "cantautor", "vocal"]
+  rock:
+    genres: ["rock", "alternative", "metal", "punk", "indie"]
+  hip_hop:
+    genres: ["hip-hop/rap", "hip hop", "rap", "trap"]
+  rnb_soul:
+    genres: ["r&b/soul", "soul", "r&b", "funk"]
+  latin:
+    genres: ["latin", "reggaeton", "salsa", "bachata", "cumbia", "brazilian",
+             "regional mexicano", "musica tropical"]
+
+# Modelos de clasificación para categorizar canciones
+classification_models:
+  mood_categories:
+    alegre:
+      min_valence: 0.6
+      min_energy: 0.5
+      max_acousticness: 0.5
+    triste:
+      min_valence: 0.2
+      min_acousticness: 0.4
+      max_energy: 0.4
+    melancolico:
+      min_valence: 0.3
+      min_acousticness: 0.5
+      max_energy: 0.5
+    nostalgico:
+      min_year: 1980
+      max_year: 2010
+      min_acousticness: 0.3
+    romantico:
+      min_valence: 0.5
+      min_acousticness: 0.4
+      min_energy: 0.3
+    relajante:
+      min_acousticness: 0.6
+      max_energy: 0.4
+      min_valence: 0.4
+    energetico:
+      min_energy: 0.7
+      min_danceability: 0.5
+      max_acousticness: 0.4
+  activity_categories:
+    entrenamiento:
+      min_energy: 0.7
+      min_tempo: 120
+      min_danceability: 0.5
+    conduccion:
+      min_energy: 0.5
+      min_tempo: 100
+      max_acousticness: 0.5
+    concentracion:
+      min_acousticness: 0.7
+      max_energy: 0.4
+      max_danceability: 0.3
+    trabajo:
+      min_acousticness: 0.5
+      max_energy: 0.6
+      min_valence: 0.4
+    descanso:
+      min_acousticness: 0.7
+      max_energy: 0.3
+      min_valence: 0.3
+    fiesta:
+      min_energy: 0.8
+      min_danceability: 0.7
+      min_tempo: 120
+  decade_categories:
+    "1980s":
+      min_year: 1980
+      max_year: 1989
+    "1990s":
+      min_year: 1990
+      max_year: 1999
+    "2000s":
+      min_year: 2000
+      max_year: 2009
+    "2010s":
+      min_year: 2010
+      max_year: 2019
+    "2020s":
+      min_year: 2020
+      max_year: 2026
+  genre_combinations:
+    electronica_relajante:
+      genres: ["electronic", "ambient", "chillout"]
+      max_energy: 0.5
+      min_acousticness: 0.4
+    rock_energico:
+      genres: ["rock", "punk", "metal"]
+      min_energy: 0.7
+      max_acousticness: 0.4
+    pop_nostalgico:
+      genres: ["pop"]
+      min_year: 1990
+      max_year: 2010
+      min_valence: 0.5
+    hip_hop_entrenamiento:
+      genres: ["hiphop", "rap"]
+      min_energy: 0.6
+      min_danceability: 0.5
+
+# Configuración de base de datos
+database:
+  type: "sqlite"
+  path: "music_database.db"
+  table_name: "audio_analysis"
+  cache_duration: 3600  # segundos

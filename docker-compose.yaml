@@ -1,0 +1,19 @@
+services:
+  dinamic-playlists:
+    build: .
+    image: dinamic-playlists:latest
+    container_name: dinamic-playlists
+    ports:
+      - "5000:5000"
+    volumes:
+      # Tu biblioteca de música (el análisis solo lee estos archivos)
+      - ./music:/app/music
+      # Playlists generadas
+      - ./playlists:/app/playlists
+      # Análisis, clasificaciones y caché de géneros.
+      # Si no existe, créala antes: touch music_database.db
+      - ./music_database.db:/app/music_database.db
+      # Configuración (solo lectura) y logs
+      - ./config:/app/config:ro
+      - ./logs:/app/logs
+    restart: unless-stopped

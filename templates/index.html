@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Playlists</title>
+    <style>
+        :root {
+            --bg: #000000;
+            --panel: #070a0c;
+            --panel-2: #0a1115;
+            --border: #164e63;
+            --border-soft: #0e3a47;
+            --cyan: #22d3ee;
+            --cyan-strong: #06b6d4;
+            --cyan-dim: #0e7490;
+            --text: #e6f7fb;
+            --muted: #7f9aa5;
+            --ok: #34d399;
+            --err: #f87171;
+            --warn: #fbbf24;
+            --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            min-height: 100%;
+        }
+
+        body {
+            background:
+                radial-gradient(900px 500px at 50% -10%, rgba(34, 211, 238, 0.10), transparent 60%),
+                radial-gradient(700px 400px at 100% 100%, rgba(6, 182, 212, 0.06), transparent 60%),
+                var(--bg);
+            padding: 32px 16px 64px;
+        }
+
+        .wrap { max-width: 960px; margin: 0 auto; }
+
+        .hero { text-align: center; margin-bottom: 28px; }
+
+        .hero h1 {
+            margin: 0;
+            font-size: clamp(1.7rem, 4vw, 2.6rem);
+            letter-spacing: 0.02em;
+            color: var(--cyan);
+            text-shadow: 0 0 22px rgba(34, 211, 238, 0.35);
+        }
+
+        .hero h1 .logo {
+            display: inline-block;
+            animation: pulse 2.4s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; text-shadow: 0 0 16px var(--cyan); }
+            50% { opacity: 0.55; text-shadow: 0 0 4px var(--cyan); }
+        }
+
+        .hero p {
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .card {
+            background: linear-gradient(180deg, var(--panel-2), var(--panel));
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px;
+            box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.04),
+                        0 18px 50px rgba(0, 0, 0, 0.7),
+                        inset 0 1px 0 rgba(34, 211, 238, 0.06);
+            margin-bottom: 20px;
+        }
+
+        .grid { display: grid; gap: 18px; }
+        .grid.two { grid-template-columns: 1fr 1fr; }
+
+        @media (max-width: 700px) {
+            .grid.two { grid-template-columns: 1fr; }
+            body { padding: 20px 12px 48px; }
+            .card { padding: 18px; }
+        }
+
+        .field label {
+            display: block;
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--cyan);
+            margin-bottom: 8px;
+        }
+
+        input[type="text"], textarea {
+            width: 100%;
+            background: #000;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 13px;
+            font-size: 0.92rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        textarea { font-family: var(--mono); font-size: 0.8rem; line-height: 1.55; resize: vertical; }
+
+        input[type="text"]:focus, textarea:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.15), 0 0 18px rgba(34, 211, 238, 0.12);
+        }
+
+        .hint { margin: 7px 0 0; color: var(--muted); font-size: 0.76rem; }
+
+        details.config {
+            margin-top: 18px;
+            border: 1px solid var(--border-soft);
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.35);
+            overflow: hidden;
+        }
+
+        details.config summary {
+            cursor: pointer;
+            padding: 13px 16px;
+            color: var(--cyan);
+            font-size: 0.88rem;
+            user-select: none;
+            list-style: none;
+        }
+
+        details.config summary::-webkit-details-marker { display: none; }
+        details.config summary::before { content: "▸ "; color: var(--cyan-dim); }
+        details.config[open] summary::before { content: "▾ "; }
+
+        .config-body { padding: 0 16px 16px; }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 22px;
+            justify-content: flex-end;
+        }
+
+        .btn {
+            border-radius: 9px;
+            padding: 11px 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.2s, background 0.2s, color 0.2s;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+        .btn-primary {
+            background: linear-gradient(180deg, var(--cyan), var(--cyan-strong));
+            color: #00181d;
+            box-shadow: 0 0 24px rgba(34, 211, 238, 0.28);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            box-shadow: 0 0 34px rgba(34, 211, 238, 0.5);
+            filter: brightness(1.08);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--cyan);
+            border-color: var(--border);
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(34, 211, 238, 0.08);
+            border-color: var(--cyan);
+        }
+
+        .spinner {
+            width: 15px;
+            height: 15px;
+            border: 2px solid rgba(0, 24, 29, 0.35);
+            border-top-color: #00181d;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .hidden { display: none !important; }
+
+        /* --- Progreso ------------------------------------------------- */
+        .progress-card { border-color: var(--cyan-dim); }
+
+        .progress-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 16px;
+            margin-bottom: 12px;
+        }
+
+        .eyebrow {
+            display: block;
+            font-size: 0.68rem;
+            letter-spacing: 0.18em;
+            color: var(--cyan-dim);
+            margin-bottom: 4px;
+        }
+
+        .status-text {
+            font-size: 0.98rem;
+            color: var(--cyan);
+            word-break: break-word;
+        }
+
+        .percent {
+            font-family: var(--mono);
+            font-size: 1.7rem;
+            font-weight: 700;
+            color: var(--cyan);
+            text-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
+            white-space: nowrap;
+        }
+
+        .bar {
+            height: 14px;
+            background: #02171d;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--cyan-dim), var(--cyan), #a5f3fc);
+            box-shadow: 0 0 18px rgba(34, 211, 238, 0.55);
+            transition: width 0.35s ease;
+            position: relative;
+        }
+
+        .bar-fill.running::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: linear-gradient(
+                45deg,
+                rgba(255, 255, 255, 0.18) 25%, transparent 25%,
+                transparent 50%, rgba(255, 255, 255, 0.18) 50%,
+                rgba(255, 255, 255, 0.18) 75%, transparent 75%, transparent
+            );
+            background-size: 18px 18px;
+            animation: stripes 0.8s linear infinite;
+        }
+
+        @keyframes stripes { from { background-position: 0 0; } to { background-position: 18px 0; } }
+
+        .progress-meta {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-family: var(--mono);
+            font-size: 0.76rem;
+            color: var(--muted);
+        }
+
+        /* --- Terminal / log ------------------------------------------ */
+        .terminal-wrap {
+            margin-top: 20px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            background: #000;
+        }
+
+        .terminal-head {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 9px 13px;
+            background: #05090b;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .dot.red { background: #ef4444; }
+        .dot.yellow { background: #eab308; }
+        .dot.green { background: #22c55e; }
+
+        .term-title {
+            margin-left: 8px;
+            font-size: 0.72rem;
+            color: var(--muted);
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .term-clear {
+            margin-left: auto;
+            background: transparent;
+            border: 1px solid var(--border-soft);
+            color: var(--muted);
+            border-radius: 6px;
+            font-size: 0.7rem;
+            padding: 4px 9px;
+            cursor: pointer;
+        }
+
+        .term-clear:hover { color: var(--cyan); border-color: var(--cyan-dim); }
+
+        .terminal {
+            height: 330px;
+            overflow-y: auto;
+            padding: 12px 14px;
+            font-family: var(--mono);
+            font-size: 0.76rem;
+            line-height: 1.6;
+            scroll-behavior: smooth;
+        }
+
+        .log-line {
+            display: grid;
+            grid-template-columns: 64px 58px 1fr;
+            gap: 8px;
+            padding: 1px 0;
+            word-break: break-word;
+        }
+
+        .log-time { color: #3f5a63; }
+        .log-level { font-weight: 700; text-transform: uppercase; font-size: 0.66rem; padding-top: 2px; }
+
+        .log-line.info .log-level { color: var(--cyan-dim); }
+        .log-line.file .log-level { color: var(--cyan); }
+        .log-line.success .log-level { color: var(--ok); }
+        .log-line.error .log-level { color: var(--err); }
+        .log-line.warn .log-level { color: var(--warn); }
+
+        .log-line.info .log-msg { color: #9fb9c2; }
+        .log-line.file .log-msg { color: #a5f3fc; }
+        .log-line.success .log-msg { color: #86efac; }
+        .log-line.error .log-msg { color: #fca5a5; }
+
+        .terminal::-webkit-scrollbar { width: 9px; }
+        .terminal::-webkit-scrollbar-track { background: #000; }
+        .terminal::-webkit-scrollbar-thumb { background: #123a45; border-radius: 9px; }
+        .terminal::-webkit-scrollbar-thumb:hover { background: var(--cyan-dim); }
+
+        /* --- Resultados ---------------------------------------------- */
+        .section-title {
+            font-size: 1.15rem;
+            color: var(--cyan);
+            margin: 0 0 16px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat {
+            background: rgba(34, 211, 238, 0.05);
+            border: 1px solid var(--border-soft);
+            border-radius: 10px;
+            padding: 14px;
+        }
+
+        .stat .num {
+            font-family: var(--mono);
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: var(--cyan);
+            text-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+        }
+
+        .stat .label {
+            font-size: 0.72rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            margin-top: 3px;
+        }
+
+        .playlist-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 10px;
+        }
+
+        .playlist-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: #000;
+            border: 1px solid var(--border-soft);
+            border-radius: 9px;
+            padding: 11px 13px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .playlist-item:hover {
+            border-color: var(--cyan);
+            box-shadow: 0 0 18px rgba(34, 211, 238, 0.13);
+        }
+
+        .playlist-name { font-size: 0.9rem; color: var(--cyan); font-weight: 600; }
+        .playlist-cat { font-family: var(--mono); font-size: 0.67rem; color: var(--muted); margin-top: 2px; }
+
+        .download {
+            color: var(--cyan);
+            text-decoration: none;
+            font-size: 0.74rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 5px 9px;
+            white-space: nowrap;
+        }
+
+        .download:hover { background: rgba(34, 211, 238, 0.1); border-color: var(--cyan); }
+
+        .error-box {
+            border-color: rgba(248, 113, 113, 0.5);
+            background: rgba(248, 113, 113, 0.07);
+            color: #fecaca;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header class="hero">
+            <h1><span class="logo">◉</span> Generador de Playlists</h1>
+            <p>Analiza tu música y crea playlists · progreso en vivo</p>
+        </header>
+
+        <section class="card">
+            <form id="configForm">
+                <div class="grid two">
+                    <div class="field">
+                        <label for="musicDir">📁 Carpeta de música</label>
+                        <input type="text" id="musicDir" value="music/"
+                               placeholder="Ej: /home/usuario/music">
+                        <p class="hint">Ruta con tus archivos de audio (mp3, flac, wav, ogg).</p>
+                    </div>
+
+                    <div class="field">
+                        <label for="outputDir">📤 Directorio de playlists</label>
+                        <input type="text" id="outputDir" value="playlists/"
+                               placeholder="Ej: /home/usuario/playlists">
+                        <p class="hint">Donde se guardarán los archivos .m3u8 generados.</p>
+                    </div>
+                </div>
+
+                <details class="config">
+                    <summary>⚙️ Configuración avanzada (YAML)</summary>
+                    <div class="config-body">
+                        <textarea id="config" rows="14" spellcheck="false"
+                                  placeholder="Carga la configuración o pega tu YAML aquí..."></textarea>
+                        <p class="hint">Opcional. Si se deja vacío se usa <code>config/config.yaml</code>.</p>
+                    </div>
+                </details>
+
+                <div class="actions">
+                    <button type="button" id="loadConfigBtn" class="btn btn-ghost">
+                        Cargar configuración
+                    </button>
+                    <button type="submit" id="processBtn" class="btn btn-primary">
+                        <span id="btnSpinner" class="spinner hidden"></span>
+                        <span id="btnLabel">🚀 Procesar y generar</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section id="progressPanel" class="card progress-card hidden">
+            <div class="progress-head">
+                <div>
+                    <span class="eyebrow">ESTADO DEL PROCESO</span>
+                    <div id="statusText" class="status-text">Iniciando...</div>
+                </div>
+                <div id="percentText" class="percent">0%</div>
+            </div>
+
+            <div class="bar">
+                <div id="barFill" class="bar-fill"></div>
+            </div>
+            <div class="progress-meta">
+                <span id="progressCount">0 / 0</span>
+                <span id="elapsed">00:00</span>
+            </div>
+
+            <div class="terminal-wrap">
+                <div class="terminal-head">
+                    <span class="dot red"></span>
+                    <span class="dot yellow"></span>
+                    <span class="dot green"></span>
+                    <span class="term-title">log del proceso</span>
+                    <button type="button" id="clearLogBtn" class="term-clear">limpiar</button>
+                </div>
+                <div id="logBox" class="terminal" role="log" aria-live="polite"></div>
+            </div>
+        </section>
+
+        <section id="results" class="card hidden">
+            <h2 class="section-title">✅ Resultados</h2>
+            <div id="resultsContent"></div>
+        </section>
+    </div>
+
+    <script>
+        const form = document.getElementById('configForm');
+        const processBtn = document.getElementById('processBtn');
+        const btnSpinner = document.getElementById('btnSpinner');
+        const btnLabel = document.getElementById('btnLabel');
+        const loadConfigBtn = document.getElementById('loadConfigBtn');
+        const progressPanel = document.getElementById('progressPanel');
+        const statusText = document.getElementById('statusText');
+        const percentText = document.getElementById('percentText');
+        const barFill = document.getElementById('barFill');
+        const progressCount = document.getElementById('progressCount');
+        const elapsedEl = document.getElementById('elapsed');
+        const logBox = document.getElementById('logBox');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+        const results = document.getElementById('results');
+        const resultsContent = document.getElementById('resultsContent');
+
+        let jobId = null;
+        let pollTimer = null;
+        let elapsedTimer = null;
+        let startedAt = null;
+        let renderedLogs = 0;
+        let serverLogCount = 0;
+        let processing = false;
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function setBusy(busy) {
+            processing = busy;
+            processBtn.disabled = busy;
+            loadConfigBtn.disabled = busy;
+            btnSpinner.classList.toggle('hidden', !busy);
+            btnLabel.textContent = busy ? 'Procesando...' : '🚀 Procesar y generar';
+        }
+
+        function resetProgress() {
+            percentText.textContent = '0%';
+            barFill.style.width = '0%';
+            barFill.classList.add('running');
+            statusText.textContent = 'Iniciando...';
+            progressCount.textContent = '0 / 0';
+            elapsedEl.textContent = '00:00';
+            logBox.innerHTML = '';
+            renderedLogs = 0;
+            serverLogCount = 0;
+            startedAt = Date.now();
+            startElapsedTimer();
+        }
+
+        function startElapsedTimer() {
+            stopElapsedTimer();
+            elapsedTimer = setInterval(() => {
+                if (!startedAt) return;
+                const secs = Math.floor((Date.now() - startedAt) / 1000);
+                const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+                const ss = String(secs % 60).padStart(2, '0');
+                elapsedEl.textContent = `${mm}:${ss}`;
+            }, 1000);
+        }
+
+        function stopElapsedTimer() {
+            if (elapsedTimer) {
+                clearInterval(elapsedTimer);
+                elapsedTimer = null;
+            }
+        }
+
+        function addLogLine(entry) {
+            const level = entry.level || 'info';
+            const line = document.createElement('div');
+            line.className = `log-line ${level}`;
+            line.innerHTML =
+                `<span class="log-time">${escapeHtml(entry.time || '')}</span>` +
+                `<span class="log-level">${escapeHtml(level)}</span>` +
+                `<span class="log-msg">${escapeHtml(entry.message || '')}</span>`;
+            logBox.appendChild(line);
+        }
+
+        function isNearBottom() {
+            return logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 60;
+        }
+
+        function appendLogs(logs) {
+            serverLogCount = logs.length;
+            if (logs.length < renderedLogs) {
+                logBox.innerHTML = '';
+                renderedLogs = 0;
+            }
+            const stick = isNearBottom();
+            for (let i = renderedLogs; i < logs.length; i++) {
+                addLogLine(logs[i]);
+            }
+            renderedLogs = logs.length;
+            if (stick) logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function clientLog(message, level = 'info') {
+            const now = new Date();
+            addLogLine({
+                time: now.toTimeString().slice(0, 8),
+                level,
+                message,
+            });
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function applyJobState(job) {
+            const percent = Math.max(0, Math.min(100, job.percent || 0));
+            percentText.textContent = `${percent}%`;
+            barFill.style.width = `${percent}%`;
+            if (job.message) statusText.textContent = job.message;
+            progressCount.textContent = `${job.done || 0} / ${job.total || 0}`;
+            appendLogs(job.logs || []);
+        }
+
+        async function pollJob() {
+            try {
+                const response = await fetch(`/api/job/${jobId}`);
+                const job = await response.json();
+
+                if (!job.success) {
+                    throw new Error(job.error || 'Trabajo no encontrado');
+                }
+
+                applyJobState(job);
+
+                if (job.status === 'queued' || job.status === 'running') {
+                    pollTimer = setTimeout(pollJob, 500);
+                    return;
+                }
+
+                stopElapsedTimer();
+                setBusy(false);
+                barFill.classList.remove('running');
+
+                if (job.status === 'done') {
+                    percentText.textContent = '100%';
+                    barFill.style.width = '100%';
+                    statusText.textContent = 'Completado';
+                    if (job.result) displayResults(job.result);
+                } else {
+                    statusText.textContent = 'Error';
+                    clientLog(job.error || 'Error desconocido', 'error');
+                }
+            } catch (error) {
+                stopElapsedTimer();
+                setBusy(false);
+                barFill.classList.remove('running');
+                statusText.textContent = 'Error de conexión';
+                clientLog('Error consultando el progreso: ' + error.message, 'error');
+                console.error(error);
+            }
+        }
+
+        async function startProcess(event) {
+            event.preventDefault();
+            if (processing) return;
+
+            results.classList.add('hidden');
+            progressPanel.classList.remove('hidden');
+            resetProgress();
+            setBusy(true);
+
+            const payload = {
+                music_dir: document.getElementById('musicDir').value.trim() || 'music/',
+                output_dir: document.getElementById('outputDir').value.trim() || 'playlists/',
+                config: document.getElementById('config').value,
+            };
+
+            try {
+                const response = await fetch('/api/process_job', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await response.json();
+
+                if (!data.success) {
+                    statusText.textContent = 'No se pudo iniciar';
+                    clientLog(data.error || 'Error al iniciar el proceso', 'error');
+                    stopElapsedTimer();
+                    setBusy(false);
+                    barFill.classList.remove('running');
+                    return;
+                }
+
+                jobId = data.job_id;
+                clientLog('Trabajo iniciado. Esperando al servidor...', 'info');
+                pollJob();
+            } catch (error) {
+                statusText.textContent = 'Error de conexión';
+                clientLog('No se pudo conectar con el servidor: ' + error.message, 'error');
+                stopElapsedTimer();
+                setBusy(false);
+                barFill.classList.remove('running');
+            }
+        }
+
+        function displayResults(result) {
+            results.classList.remove('hidden');
+
+            const stats = [
+                ['Archivos procesados', result.files_processed],
+                ['Playlists creadas', result.playlists_created],
+            ].map(([label, value]) => `
+                <div class="stat">
+                    <div class="num">${Number(value) || 0}</div>
+                    <div class="label">${escapeHtml(label)}</div>
+                </div>
+            `).join('');
+
+            let html = `<div class="stats">${stats}</div>`;
+
+            if (result.playlists && result.playlists.length > 0) {
+                const items = result.playlists.map((playlist) => `
+                    <div class="playlist-item">
+                        <div>
+                            <div class="playlist-name">${escapeHtml(playlist.name)}</div>
+                            <div class="playlist-cat">${escapeHtml(playlist.category || '')}</div>
+                        </div>
+                        <a class="download"
+                           href="/download?path=${encodeURIComponent(playlist.path)}"
+                           download>Descargar</a>
+                    </div>
+                `).join('');
+                html += `<div class="playlist-grid">${items}</div>`;
+            }
+
+            resultsContent.innerHTML = html;
+            results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        async function loadDefaultConfig() {
+            try {
+                const response = await fetch('/api/config');
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('config').value =
+                        JSON.stringify(data.config, null, 2);
+                }
+            } catch (error) {
+                console.error('Error cargando configuración:', error);
+            }
+        }
+
+        clearLogBtn.addEventListener('click', () => {
+            logBox.innerHTML = '';
+            renderedLogs = serverLogCount;
+        });
+
+        loadConfigBtn.addEventListener('click', loadDefaultConfig);
+        form.addEventListener('submit', startProcess);
+    </script>
+</body>
+</html>

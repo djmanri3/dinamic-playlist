@@ -1,0 +1,8 @@
+# Dependencias Python del generador de playlists
+Flask>=3.1,<4
+PyYAML>=6.0,<7
+librosa>=1.0,<2
+soundfile>=0.14,<1
+mutagen>=1.47,<2
+numpy>=2.0,<3
+gunicorn>=23,<25
