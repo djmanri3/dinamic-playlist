@@ -137,6 +137,10 @@ output:
    La caché dura `database.cache_duration` segundos. Después de ese tiempo,
    las canciones se re-analizan.
 
+   La base de datos se crea automáticamente dentro del contenedor Docker.
+   Si no se monta el volumen de la base de datos, los datos no persisten
+   entre reinicios del contenedor.
+
 3. **Enriquecimiento online**: Requiere conexión a internet. Si `enrichment.enabled`
    es `false`, los géneros desconocidos se omiten o se usan los nombres crudos.
 
