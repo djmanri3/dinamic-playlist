@@ -1,4 +1,4 @@
-name: Build Docker image
+name: Build and Publish Docker Image
 
 on:
   push:
@@ -14,13 +14,18 @@ on:
       - 'database.py'
       - 'genre_lookup.py'
       - 'enrich_genres.py'
-      - 'config/config.yaml'
-      - 'templates/index.html'
-      - 'templates/*.css'
-      - 'templates/favicon.png'
+      - 'config/**'
+      - 'templates/**'
+      - '.github/workflows/docker.yml'
+
   pull_request:
     branches: [main]
+
   workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   build:
@@ -33,18 +38,31 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+
           tags: |
-            dinamic-playlists:local
-            dinamic-playlists:latest
-          cache-from: type=local,cache-dir=.docker/build-cache
-          cache-to: type=local,dest=.docker/build-cache,mode=max
-          labels:
-            version: '1.0'
-          args:
-            - UID=1000
-            - GID=1000
+            ghcr.io/${{ github.repository_owner }}/dinamic-playlists:latest
+            ghcr.io/${{ github.repository_owner }}/dinamic-playlists:1.0
+
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+          labels: |
+            org.opencontainers.image.version=1.0
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+          build-args: |
+            UID=1000
+            GID=1000
