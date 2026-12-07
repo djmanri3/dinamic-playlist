@@ -169,7 +169,7 @@ def process_files():
     try:
         result = run_pipeline(
             data.get('music_dir', 'music/'),
-            data.get('output_dir', 'playlists/'),
+            data.get('output_dir', 'music/playlist-dinamic/'),
             data.get('config'),
             log=lambda message, level='info': print(f'[{level}] {message}'),
         )
@@ -275,7 +275,7 @@ def _run_job(job_id, data):
     try:
         result = run_pipeline(
             data.get('music_dir', 'music/'),
-            data.get('output_dir', 'playlists/'),
+            data.get('output_dir', 'music/playlist-dinamic/'),
             data.get('config'),
             log=log,
             progress=progress,

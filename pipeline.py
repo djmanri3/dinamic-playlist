@@ -21,7 +21,7 @@ CONFIG_PATH = os.path.join(BASE_DIR, 'config', 'config.yaml')
 
 DEFAULT_CONFIG = {
     'music_directory': 'music/',
-    'output': {'base_path': 'playlists/'},
+    'output': {'base_path': 'music/playlist-dinamic/'},
     'min_songs_per_playlist': 3,
     'max_songs_per_playlist': 20,
     'mood_categories': ['alegre', 'triste', 'melancolico', 'nostalgico',

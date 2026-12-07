@@ -34,7 +34,7 @@ def main():
         return 1
 
     music_dir = config.get('music_directory', 'music/')
-    output_dir = (config.get('output') or {}).get('base_path', 'playlists/')
+    output_dir = (config.get('output') or {}).get('base_path', 'music/playlist-dinamic/')
 
     try:
         result = run_pipeline(music_dir, output_dir, log=_log, progress=_progress)
