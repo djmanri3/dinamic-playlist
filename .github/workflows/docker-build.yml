@@ -16,7 +16,7 @@ on:
       - 'enrich_genres.py'
       - 'config/**'
       - 'templates/**'
-      - '.github/workflows/docker.yml'
+      - '.github/workflows/docker-build.yml'
 
   pull_request:
     branches: [main]
