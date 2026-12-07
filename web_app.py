@@ -11,7 +11,7 @@ import threading
 from datetime import datetime
 
 import yaml
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, send_from_directory
 from werkzeug.utils import secure_filename
 
 from pipeline import CONFIG_PATH, run_pipeline
@@ -108,6 +108,22 @@ def _register_generated(playlists):
 def index():
     """Página principal con formulario de configuración."""
     return render_template('index.html')
+
+
+@app.route('/favicon.png')
+def favicon():
+    """Sirve el favicon de la aplicación desde templates/favicon.png."""
+    return send_from_directory(
+        os.path.join(app.root_path, app.template_folder),
+        'favicon.png',
+        mimetype='image/png',
+    )
+
+
+@app.route('/favicon.ico')
+def favicon_ico():
+    """Compatibilidad con navegadores que solicitan /favicon.ico."""
+    return favicon()
 
 
 @app.route('/api/config', methods=['GET'])
