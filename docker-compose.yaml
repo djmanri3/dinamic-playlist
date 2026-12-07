@@ -8,8 +8,6 @@ services:
     volumes:
       # Tu biblioteca de música (el análisis solo lee estos archivos)
       - ./music:/app/music
-      # Playlists generadas
-      - ./playlists:/app/playlists
       # Análisis, clasificaciones y caché de géneros.
       # Si no existe, créala antes: touch music_database.db
       - ./music_database.db:/app/music_database.db
