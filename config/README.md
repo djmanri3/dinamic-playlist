@@ -14,7 +14,7 @@ en `playlists/`.
 | Parámetro | Valor por defecto | Descripción |
 |---|---|---|
 | `music_directory` | `music/` | Carpeta con la biblioteca de audio que se analiza (`.mp3`, `.flac`, `.wav`, `.ogg`). |
-| `output.base_path` | `playlists/` | Carpeta donde se escriben los playlists `.m3u8`. Se sobrescribe el valor de `output` completo, no se anida bajo `output`. |
+| `output.base_path` | `music/playlist-dinamic/` | Carpeta donde se escriben los playlists `.m3u8`. Se sobrescribe el valor de `output` completo, no se anida bajo `output`. |
 | `min_songs_per_playlist` | `3` | Cant. mínima de canciones por playlist. |
 | `max_songs_per_playlist` | `20` | Cant. máxima de canciones por playlist. |
 
