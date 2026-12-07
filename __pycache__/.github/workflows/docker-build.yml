@@ -1,0 +1,50 @@
+name: Build Docker image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'web_app.py'
+      - 'pipeline.py'
+      - 'music_analyzer.py'
+      - 'classifier.py'
+      - 'playlist_generator.py'
+      - 'database.py'
+      - 'genre_lookup.py'
+      - 'enrich_genres.py'
+      - 'config/config.yaml'
+      - 'templates/index.html'
+      - 'templates/*.css'
+      - 'templates/favicon.png'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            dinamic-playlists:local
+            dinamic-playlists:latest
+          cache-from: type=local,cache-dir=.docker/build-cache
+          cache-to: type=local,dest=.docker/build-cache,mode=max
+          labels:
+            version: '1.0'
+          args:
+            UID: 1000
+            GID: 1000
