@@ -9,8 +9,7 @@ services:
       # Tu biblioteca de música (el análisis solo lee estos archivos)
       - ./music:/app/music
       # Análisis, clasificaciones y caché de géneros.
-      # Si no existe, créala antes: touch music_database.db
-      - ./music_database.db:/app/music_database.db
+      # Se generan dentro del contenedor.
       # Configuración (solo lectura) y logs
       - ./config:/app/config:ro
       - ./logs:/app/logs
