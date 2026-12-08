@@ -32,8 +32,9 @@ COPY . .
 # para que pueda leer music/ y escribir en playlists/ sin problemas.
 RUN groupadd --gid "${GID}" app \
     && useradd --uid "${UID}" --gid app --create-home --shell /usr/sbin/nologin app \
-    && mkdir -p /app/music /app/playlists /app/logs /tmp/uploads \
-    && chown -R app:app /app /tmp/uploads
+    && mkdir -p /app/music/playlist-dinamic /app/playlists /app/logs /tmp/uploads \
+    && chown -R app:app /app/music/playlist-dinamic /app /tmp/uploads \
+    && echo "Por defecto, las playlists se generarán en /app/music/playlist-dinamic/"
 
 USER app
 

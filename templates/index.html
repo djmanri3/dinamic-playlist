@@ -461,14 +461,7 @@
                         <label for="musicDir">📁 Carpeta de música</label>
                         <input type="text" id="musicDir" value="music/"
                                placeholder="Ej: /home/usuario/music">
-                        <p class="hint">Ruta con tus archivos de audio (mp3, flac, wav, ogg).</p>
-                    </div>
-
-                    <div class="field">
-                        <label for="outputDir">📤 Directorio de playlists</label>
-                        <input type="text" id="outputDir" value="playlists/"
-                               placeholder="Ej: /home/usuario/playlists">
-                        <p class="hint">Donde se guardarán los archivos .m3u8 generados.</p>
+                        <p class="hint">Ruta con tus archivos de audio (mp3, flac, wav, ogg). Las playlists se generarán automáticamente en <code>music/playlist-dinamic/</code> dentro de esta carpeta.</p>
                     </div>
                 </div>
 
@@ -700,7 +693,6 @@
 
             const payload = {
                 music_dir: document.getElementById('musicDir').value.trim() || 'music/',
-                output_dir: document.getElementById('outputDir').value.trim() || 'playlists/',
                 config: document.getElementById('config').value,
             };
 
