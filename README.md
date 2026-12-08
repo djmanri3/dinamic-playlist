@@ -20,14 +20,31 @@ acento cyan, y enriquecimiento online de géneros (Deezer, con caché en SQLite)
 
 ## Inicio rápido con Docker Compose (recomendado)
 
-Desde la raíz del proyecto:
+Genera el siguiente docker-compose-yaml
+```
+version: '3.8'
+
+services:
+  dinamic-playlists:
+    image: ghcr.io/djmanri3/dinamic-playlists:latest
+    container_name: dinamic-playlists
+    ports:
+      - "5000:5000"
+    volumes:
+      - ~/Music:/app/music:rw
+      - ./config:/app/config:ro
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
 
 ```bash
-# 1. Asegúrate de que existe el archivo de base de datos
-touch music_database.db
-
-# 2. Construye y arranca
-docker compose up -d --build
+# 2. Arranca con la imagen de GitHub (ya compilada)
+docker compose up -d
 ```
 
 Abre **http://localhost:5000**.
@@ -54,11 +71,11 @@ docker compose down
 
 | Ruta del host | Ruta en el contenedor | Para qué |
 |---|---|---|
-| `./music` | `/app/music` | Tu biblioteca de audio (entrada) |
-| `./playlists` | `/app/playlists` | Playlists `.m3u8` generadas |
-| `./music_database.db` | `/app/music_database.db` | Análisis, clasificaciones y caché de géneros |
+| `~/Music/New_era` | `/app/music` | Tu biblioteca de audio (entrada y salida) |
 | `./config` | `/app/config` (solo lectura) | `config.yaml` |
 | `./logs` | `/app/logs` | Logs |
+
+**Nota**: El directorio `music/playlist-dinamic/` se crea automáticamente dentro del contenedor y persiste en el volumen de la biblioteca de música. No es necesario montar un volumen separado para las playlists.
 
 Gracias a estos volúmenes, los datos sobreviven a `docker compose down`.
 
@@ -67,20 +84,16 @@ Gracias a estos volúmenes, los datos sobreviven a `docker compose down`.
 ## Ejecutar con `docker run` (sin Compose)
 
 ```bash
-cd /home/manri/gitlab/create_playlist
-
-docker build -t dinamic-playlists:latest .
-
-touch music_database.db
+cd /home/manri/github/dinamic-playlist
 
 docker run -d --name dinamic-playlists -p 5000:5000 \
-  -v "$PWD/music:/app/music" \
-  -v "$PWD/playlists:/app/playlists" \
-  -v "$PWD/music_database.db:/app/music_database.db" \
+  -v "$HOME/Music/New_era:/app/music" \
   -v "$PWD/config:/app/config:ro" \
   -v "$PWD/logs:/app/logs" \
-  dinamic-playlists:latest
+  ghcr.io/djmanri3/dinamic-playlists:latest
 ```
+
+**Nota**: No es necesario montar un volumen separado para las playlists. El directorio `music/playlist-dinamic/` se crea automáticamente dentro del contenedor y persiste en el volumen de la biblioteca de música.
 
 Comandos útiles:
 
@@ -107,8 +120,8 @@ docker build --build-arg UID=1001 --build-arg GID=1001 \
 
 1. Entra en **http://localhost:5000**.
 2. Revisa las rutas:
-   - **Carpeta de música**: `music/`
-   - **Directorio de playlists**: `playlists/`
+   - **Carpeta de música**: `music/` (por defecto: `~/Music/New_era`)
+   - **Directorio de playlists**: `music/playlist-dinamic/` (automático)
 3. Pulsa **Cargar configuración** si quieres ver/editar el YAML.
 4. Pulsa **🚀 Procesar y generar**.
 5. Verás la barra de progreso, el porcentaje, el tiempo transcurrido y el log
@@ -137,7 +150,7 @@ Ejemplo:
 ```bash
 curl -X POST http://localhost:5000/api/process_job \
   -H 'Content-Type: application/json' \
-  -d '{"music_dir":"music/","output_dir":"playlists/","config":""}'
+  -d '{"music_dir":"music/","config":""}'
 ```
 
 ---
