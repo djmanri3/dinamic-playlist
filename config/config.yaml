@@ -6,6 +6,7 @@ music_directory: "music/"
 # Directorio de salida para playlists (formato .m3u8)
 output:
   base_path: "music/playlist-dinamic/"
+  playlist_format: "m3u8"
 
 # Configuración de playlists
 min_songs_per_playlist: 3
