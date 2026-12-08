@@ -70,8 +70,18 @@ class PlaylistGenerator:
     def _create_playlist_file(self, songs: List[SongClassification], category_name: str) -> str:
         """Crea el archivo .m3u8 de la playlist."""
         
+        # Verificar y crear el directorio de salida si no existe
+        output_dir = Path(self.output_path)
+        if not output_dir.exists():
+            try:
+                output_dir.mkdir(parents=True, exist_ok=True)
+                print(f"✓ Creado directorio de salida: {output_dir}")
+            except OSError as e:
+                print(f"✗ Error creando directorio de salida {output_dir}: {e}")
+                raise
+        
         # Crear directorio para la categoría
-        category_dir = Path(self.output_path) / category_name
+        category_dir = output_dir / category_name
         category_dir.mkdir(parents=True, exist_ok=True)
         
         # Nombre del archivo
