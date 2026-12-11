@@ -8,9 +8,9 @@ output:
   base_path: "music/playlist-dinamic/"
   playlist_format: "m3u8"
 
-# Configuración de playlists
+# Configuración de playlists (no hay máximo arbitrario: todas las canciones
+# con afinidad suficiente entran en la playlist)
 min_songs_per_playlist: 3
-max_songs_per_playlist: 20
 
 # Categorías de ánimo
 mood_categories:
@@ -74,62 +74,81 @@ genre_playlists:
     genres: ["latin", "reggaeton", "salsa", "bachata", "cumbia", "brazilian",
              "regional mexicano", "musica tropical"]
 
-# Modelos de clasificación para categorizar canciones
+# Modelos de clasificación para categorizar canciones.
+# Cada modelo se puntúa por afinidad (0-100). ``expand_thresholds`` permite
+# relajar su umbral cuando la categoría se queda con pocas canciones.
 classification_models:
   mood_categories:
     alegre:
       min_valence: 0.6
       min_energy: 0.5
-      max_acousticness: 0.5
+      max_acousticness: 0.45
+      expand_thresholds: true
     triste:
-      min_valence: 0.2
-      min_acousticness: 0.4
-      max_energy: 0.4
-    melancolico:
-      min_valence: 0.3
+      max_valence: 0.35
       min_acousticness: 0.5
-      max_energy: 0.5
+      max_energy: 0.35
+      expand_thresholds: true
+    melancolico:
+      max_valence: 0.5
+      min_acousticness: 0.55
+      max_energy: 0.55
+      min_instrumentalness: 0.2
+      expand_thresholds: true
     nostalgico:
       min_year: 1980
       max_year: 2010
-      min_acousticness: 0.3
+      min_acousticness: 0.25
+      min_valence: 0.35
+      require_year: true
+      expand_thresholds: true
     romantico:
-      min_valence: 0.5
+      min_valence: 0.45
+      max_valence: 0.85
       min_acousticness: 0.4
-      min_energy: 0.3
+      max_energy: 0.6
+      expand_thresholds: true
     relajante:
-      min_acousticness: 0.6
-      max_energy: 0.4
-      min_valence: 0.4
+      min_acousticness: 0.55
+      max_energy: 0.45
+      min_valence: 0.3
+      expand_thresholds: true
     energetico:
-      min_energy: 0.7
-      min_danceability: 0.5
-      max_acousticness: 0.4
+      min_energy: 0.65
+      min_danceability: 0.45
+      max_acousticness: 0.5
+      expand_thresholds: true
   activity_categories:
     entrenamiento:
       min_energy: 0.7
-      min_tempo: 120
+      min_tempo: 115
       min_danceability: 0.5
+      expand_thresholds: true
     conduccion:
-      min_energy: 0.5
-      min_tempo: 100
-      max_acousticness: 0.5
+      min_energy: 0.45
+      min_tempo: 90
+      max_acousticness: 0.6
+      expand_thresholds: true
     concentracion:
-      min_acousticness: 0.7
-      max_energy: 0.4
-      max_danceability: 0.3
+      min_acousticness: 0.6
+      max_energy: 0.45
+      max_danceability: 0.4
+      expand_thresholds: true
     trabajo:
-      min_acousticness: 0.5
-      max_energy: 0.6
-      min_valence: 0.4
+      min_acousticness: 0.4
+      max_energy: 0.65
+      min_valence: 0.35
+      expand_thresholds: true
     descanso:
-      min_acousticness: 0.7
-      max_energy: 0.3
-      min_valence: 0.3
+      min_acousticness: 0.6
+      max_energy: 0.35
+      min_valence: 0.25
+      expand_thresholds: true
     fiesta:
-      min_energy: 0.8
-      min_danceability: 0.7
-      min_tempo: 120
+      min_energy: 0.75
+      min_danceability: 0.65
+      min_tempo: 115
+      expand_thresholds: true
   decade_categories:
     "1980s":
       min_year: 1980
@@ -149,21 +168,26 @@ classification_models:
   genre_combinations:
     electronica_relajante:
       genres: ["electronic", "ambient", "chillout"]
-      max_energy: 0.5
-      min_acousticness: 0.4
+      max_energy: 0.55
+      min_acousticness: 0.35
+      expand_thresholds: true
     rock_energico:
       genres: ["rock", "punk", "metal"]
-      min_energy: 0.7
-      max_acousticness: 0.4
+      min_energy: 0.65
+      max_acousticness: 0.5
+      expand_thresholds: true
     pop_nostalgico:
       genres: ["pop"]
       min_year: 1990
       max_year: 2010
-      min_valence: 0.5
+      min_valence: 0.45
+      require_year: true
+      expand_thresholds: true
     hip_hop_entrenamiento:
       genres: ["hiphop", "rap"]
-      min_energy: 0.6
-      min_danceability: 0.5
+      min_energy: 0.55
+      min_danceability: 0.45
+      expand_thresholds: true
 
 # Configuración de base de datos
 database:

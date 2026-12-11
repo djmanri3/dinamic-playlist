@@ -23,7 +23,6 @@ DEFAULT_CONFIG = {
     'music_directory': 'music/',
     'output': {'base_path': 'music/playlist-dinamic/'},
     'min_songs_per_playlist': 3,
-    'max_songs_per_playlist': 20,
     'mood_categories': ['alegre', 'triste', 'melancolico', 'nostalgico',
                         'romantico', 'relajante', 'energetico'],
     'activity_categories': ['entrenamiento', 'conduccion', 'concentracion',
@@ -92,9 +91,9 @@ def collect_music_files(music_dir: str) -> List[str]:
     return music_files
 
 
-def process_file(filepath: str, analyzer: AudioAnalyzer,
-                 classifier: MusicClassifier, log: LogFn = print):
-    """Analiza un archivo y devuelve su clasificación, o ``None`` si falla."""
+def extract_features(filepath: str, analyzer: AudioAnalyzer,
+                     log: LogFn = print) -> Optional[Dict]:
+    """Analiza un archivo y devuelve sus features, o ``None`` si falla."""
     try:
         metadata = analyzer.analyze_file(filepath) or {}
         if not metadata:
@@ -110,23 +109,36 @@ def process_file(filepath: str, analyzer: AudioAnalyzer,
                 'filepath': filepath,
                 'filename': metadata.get('filename', os.path.basename(filepath)),
             }
-
-        classification = classifier.classify_song(features)
-        if classification:
-            log(
-                f'  ↳ {features.get("filename") or os.path.basename(filepath)} · '
-                f'{float(features.get("duration") or 0):.0f}s · '
-                f'{float(features.get("tempo") or 0):.0f} BPM · '
-                f'{features.get("genre") or "sin género"} · '
-                f'ánimo: {", ".join(classification.mood_categories) or "-"} · '
-                f'actividad: {", ".join(classification.activity_categories) or "-"}',
-                'file'
-            )
-        return classification
+        return features
 
     except Exception as e:
         log(f'  Error analizando {os.path.basename(filepath)}: {e}', 'error')
         return None
+
+
+def _log_classification(features: Dict, classification, log: LogFn):
+    """Registra una clasificación ya calculada."""
+    log(
+        f'  ↳ {features.get("filename") or os.path.basename(features.get("filepath", ""))} · '
+        f'{float(features.get("duration") or 0):.0f}s · '
+        f'{float(features.get("tempo") or 0):.0f} BPM · '
+        f'{features.get("genre") or "sin género"} · '
+        f'ánimo: {", ".join(classification.mood_categories) or "-"} · '
+        f'actividad: {", ".join(classification.activity_categories) or "-"}',
+        'file'
+    )
+
+
+def process_file(filepath: str, analyzer: AudioAnalyzer,
+                 classifier: MusicClassifier, log: LogFn = print):
+    """Analiza un archivo y devuelve su clasificación, o ``None`` si falla."""
+    features = extract_features(filepath, analyzer, log=log)
+    if not features:
+        return None
+    classification = classifier.classify_song(features)
+    if classification:
+        _log_classification(features, classification, log)
+    return classification
 
 
 def run_pipeline(music_dir: str, output_dir: str, config_arg: str = None,
@@ -167,15 +179,28 @@ def run_pipeline(music_dir: str, output_dir: str, config_arg: str = None,
 
     classifications = []
     try:
+        features_batch = []
         for index, filepath in enumerate(music_files, start=1):
             log(f'[{index}/{len(music_files)}] {os.path.basename(filepath)}', 'file')
             progress(step, total_steps,
                      f'Analizando {index}/{len(music_files)} · {os.path.basename(filepath)}')
-            classification = process_file(filepath, analyzer, classifier, log=log)
-            if classification:
-                classifications.append(classification)
+            features = extract_features(filepath, analyzer, log=log)
+            if features:
+                features_batch.append(features)
             step += 1
             progress(step, total_steps, f'Analizados {index}/{len(music_files)}')
+
+        # Clasificación en lote: permite relajar por categoría los umbrales
+        # de las playlists que se quedan con pocas canciones.
+        classifications = classifier.classify_songs(
+            features_batch,
+            min_songs=config.get('min_songs_per_playlist', 3),
+        )
+        features_by_path = {f.get('filepath'): f for f in features_batch}
+        for classification in classifications:
+            features = features_by_path.get(classification.filepath)
+            if features:
+                _log_classification(features, classification, log)
 
         log('Guardando clasificaciones en la base de datos...', 'info')
         progress(step, total_steps, 'Guardando clasificaciones...')
@@ -223,6 +248,7 @@ def run_pipeline(music_dir: str, output_dir: str, config_arg: str = None,
             'success': True,
             'files_processed': len(classifications),
             'playlists_created': len(playlists_created),
+            'coverage': generator.last_stats,
             'playlists': [
                 {
                     'name': os.path.basename(path),
@@ -232,6 +258,14 @@ def run_pipeline(music_dir: str, output_dir: str, config_arg: str = None,
                 for path in playlists_created
             ],
         }
+
+        stats = generator.last_stats or {}
+        if stats:
+            log(
+                f'Cobertura: {stats["songs_with_category"]}/{stats["total_songs"]} '
+                f'canciones asignadas ({stats["coverage_percent"]}%)',
+                'info'
+            )
 
         log(f'Proceso completado: {len(classifications)} canciones y '
             f'{len(playlists_created)} playlists.', 'success')
