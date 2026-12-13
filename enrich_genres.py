@@ -30,31 +30,34 @@ def load_config(config_path: str = CONFIG_PATH) -> dict:
 
 
 def row_to_features(row: dict) -> dict:
-    """Convierte una fila de audio_analysis en el dict de features del clasificador."""
-    def num(key, default=0):
-        value = row.get(key)
-        return default if value is None else value
+    """Convierte una fila de audio_analysis en el dict de features del clasificador.
 
+    Los valores ausentes se conservan como ``None``: el clasificador ignora
+    los factores desconocidos en vez de tratarlos como neutros (un ``0``
+    inventado sesgaría la clasificación).
+    """
     return {
         'filepath': row.get('filepath', ''),
         'filename': row.get('filename', ''),
-        'duration': num('duration'),
-        'valence': num('valence'),
-        'energy': num('energy'),
-        'acousticness': num('acousticness'),
-        'instrumentalness': num('instrumentalness'),
-        'liveness': num('liveness'),
-        'danceability': num('danceability'),
-        'tempo': num('tempo'),
-        'loudness': num('loudness'),
-        'key': num('key'),
-        'mode': num('mode'),
-        'time_signature': num('time_signature'),
-        'year': num('year'),
+        'duration': row.get('duration'),
+        'valence': row.get('valence'),
+        'energy': row.get('energy'),
+        'acousticness': row.get('acousticness'),
+        'instrumentalness': row.get('instrumentalness'),
+        'liveness': row.get('liveness'),
+        'danceability': row.get('danceability'),
+        'tempo': row.get('tempo'),
+        'loudness': row.get('loudness'),
+        'key': row.get('key'),
+        'mode': row.get('mode'),
+        'key_confidence': row.get('key_confidence'),
+        'time_signature': row.get('time_signature'),
+        'year': row.get('year'),
         'genre': row.get('genre') or '',
         'genres': row.get('genres') or '',
-        'bpm': num('bpm'),
-        'tonality': num('tonality'),
+        'bpm': row.get('bpm'),
+        'tonality': row.get('tonality'),
+        'analysis_error': row.get('analysis_error'),
     }
 
 

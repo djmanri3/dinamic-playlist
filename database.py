@@ -106,6 +106,11 @@ class MusicDatabase:
             'file_size': 'INTEGER',
             'mtime': 'INTEGER',
             'analyzed_at': 'TEXT',
+            'key_confidence': 'REAL',
+            'dynamic_range': 'REAL',
+            'onset_rate': 'REAL',
+            'analysis_error': 'TEXT',
+            'analysis_version': 'INTEGER',
         })
         
         # Crear tabla de clasificaciones

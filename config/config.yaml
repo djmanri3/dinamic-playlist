@@ -77,23 +77,29 @@ genre_playlists:
 # Modelos de clasificación para categorizar canciones.
 # Cada modelo se puntúa por afinidad (0-100). ``expand_thresholds`` permite
 # relajar su umbral cuando la categoría se queda con pocas canciones.
+# ``essential`` lista los factores que definen la categoría: pesan el triple
+# y, si quedan completamente fuera de rango, la afinidad se topa por debajo
+# del umbral mínimo (la relajación adaptativa no puede rescatarla).
 classification_models:
   mood_categories:
     alegre:
       min_valence: 0.6
       min_energy: 0.5
       max_acousticness: 0.45
+      essential: ["valence"]
       expand_thresholds: true
     triste:
       max_valence: 0.35
       min_acousticness: 0.5
       max_energy: 0.35
+      essential: ["valence"]
       expand_thresholds: true
     melancolico:
       max_valence: 0.5
       min_acousticness: 0.55
       max_energy: 0.55
       min_instrumentalness: 0.2
+      essential: ["valence"]
       expand_thresholds: true
     nostalgico:
       min_year: 1980
@@ -107,22 +113,26 @@ classification_models:
       max_valence: 0.85
       min_acousticness: 0.4
       max_energy: 0.6
+      essential: ["valence"]
       expand_thresholds: true
     relajante:
       min_acousticness: 0.55
       max_energy: 0.45
       min_valence: 0.3
+      essential: ["acousticness"]
       expand_thresholds: true
     energetico:
       min_energy: 0.65
       min_danceability: 0.45
       max_acousticness: 0.5
+      essential: ["energy"]
       expand_thresholds: true
   activity_categories:
     entrenamiento:
       min_energy: 0.7
       min_tempo: 115
       min_danceability: 0.5
+      essential: ["energy"]
       expand_thresholds: true
     conduccion:
       min_energy: 0.45
@@ -133,21 +143,25 @@ classification_models:
       min_acousticness: 0.6
       max_energy: 0.45
       max_danceability: 0.4
+      essential: ["acousticness"]
       expand_thresholds: true
     trabajo:
       min_acousticness: 0.4
       max_energy: 0.65
       min_valence: 0.35
+      essential: ["energy"]
       expand_thresholds: true
     descanso:
       min_acousticness: 0.6
       max_energy: 0.35
       min_valence: 0.25
+      essential: ["energy"]
       expand_thresholds: true
     fiesta:
       min_energy: 0.75
       min_danceability: 0.65
       min_tempo: 115
+      essential: ["energy"]
       expand_thresholds: true
   decade_categories:
     "1980s":

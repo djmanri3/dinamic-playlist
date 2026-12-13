@@ -190,6 +190,15 @@ def run_pipeline(music_dir: str, output_dir: str, config_arg: str = None,
             step += 1
             progress(step, total_steps, f'Analizados {index}/{len(music_files)}')
 
+        # Canciones cuyo audio no se pudo decodificar: siguen en el lote
+        # (sus metadatos pueden bastar para décadas/género) pero se avisa,
+        # porque sin features de audio la clasificación queda incompleta.
+        failed = [f for f in features_batch if f.get('analysis_error')]
+        if failed:
+            log(f'{len(failed)} canciones con error de análisis de audio '
+                f'(p. ej. {os.path.basename(failed[0].get("filename", ""))})',
+                'warning')
+
         # Clasificación en lote: permite relajar por categoría los umbrales
         # de las playlists que se quedan con pocas canciones.
         classifications = classifier.classify_songs(

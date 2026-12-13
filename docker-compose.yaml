@@ -12,6 +12,9 @@ services:
       - ~/Music/New_era:/app/music:rw
       - ./config:/app/config:ro
       - ./logs:/app/logs
+      # La BD persiste entre recreaciones del contenedor (análisis y
+      # enriquecimiento de géneros); si no existe aún, se crea al arrancar.
+      - ./music_database.db:/app/music_database.db
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/"]

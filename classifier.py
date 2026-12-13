@@ -6,6 +6,20 @@ Cada categoría tiene su propio umbral, que se relaja de forma adaptativa si
 una categoría se queda con pocas canciones. Una canción puede pertenecer a
 varias playlists a la vez y los metadatos incompletos nunca la descartan:
 los factores desconocidos simplemente no participan en la media.
+
+Endurecimientos añadidos para evitar la sobre-asignación (una canción en
+todas las categorías a la vez):
+
+* **Factores esenciales**: los modelos pueden declarar ``essential: [campo]``.
+  Ese factor pesa el triple en la media y, si queda completamente fuera de
+  rango, la afinidad se topa en ``ESSENTIAL_FAIL_CAP`` (por debajo del umbral
+  mínimo de relajación), de modo que la canción no puede entrar ni con
+  umbrales adaptativos al mínimo.
+* **Crédito parcial más estricto**: la tolerancia fuera de rango se redujo a
+  ``PARTIAL_MARGIN`` veces el ancho del rango.
+* **Exclusión mutua**: categorías contradictorias (p. ej. ``alegre`` y
+  ``triste``) no coexisten en la misma canción; se conserva la de mayor
+  afinidad.
 """
 
 import yaml
@@ -14,11 +28,40 @@ from dataclasses import dataclass, field
 
 
 # Tolerancia fuera del rango de un factor, en fracciones del ancho del rango,
-# dentro de la cual el crédito parcial cae linealmente hasta 0.
-PARTIAL_MARGIN = 0.5
+# dentro de la cual el crédito parcial cae linealmente hasta 0. Reducida de
+# 0.5 a 0.25: antes, un factor muy fuera de rango aún sumaba casi la mitad
+# de su puntuación y diluía en la media los factores que sí definían la
+# categoría.
+PARTIAL_MARGIN = 0.25
 
 # Peso del factor de género: por encima del resto para que discrimine tema.
 GENRE_WEIGHT = 2.0
+
+# Peso de un factor declarado esencial en el modelo (``essential: [campo]``):
+# domina la media frente al resto de factores (peso 1.0).
+ESSENTIAL_WEIGHT = 3.0
+
+# Tope de afinidad cuando un factor esencial queda completamente fuera de
+# rango (crédito parcial agotado). Por debajo de ``MIN_THRESHOLD`` para que
+# la relajación adaptativa no pueda rescatar a una canción que no cumple su
+# factor definitorio, por muy bien que encaje el resto.
+ESSENTIAL_FAIL_CAP = 34.0
+
+# Pares contradictorios dentro de una misma familia: una canción no puede
+# ser, a la vez, "alegre" y "triste" o "fiesta" y "descanso". Si ambas
+# superan su umbral, se conserva la de mayor afinidad.
+CONFLICTING_PAIRS = {
+    'mood': (
+        ('alegre', 'triste'),
+        ('energetico', 'relajante'),
+    ),
+    'activity': (
+        ('fiesta', 'descanso'),
+        ('fiesta', 'trabajo'),
+        ('fiesta', 'concentracion'),
+        ('trabajo', 'descanso'),
+    ),
+}
 
 # Umbral base de pertenencia y límites de la relajación adaptativa.
 DEFAULT_THRESHOLD = 50.0
@@ -185,6 +228,11 @@ class MusicClassifier:
             elif key.startswith('max_'):
                 bounds.setdefault(key[4:], {})['hi'] = threshold
 
+        # Factores que definen la categoría: pesan el triple y, si quedan
+        # completamente fuera de rango, descartan la asignación más abajo.
+        essential = {str(name) for name in (model.get('essential') or [])}
+        essential_failed = False
+
         scores = []
         weights = []
         if genre_score is not None:
@@ -196,15 +244,26 @@ class MusicClassifier:
                 self._feature_value(features, name),
                 limit.get('lo'), limit.get('hi'),
             )
-            if score is not None:
-                scores.append(score)
-                weights.append(1.0)
+            if score is None:
+                continue
+            is_essential = name in essential
+            scores.append(score)
+            weights.append(ESSENTIAL_WEIGHT if is_essential else 1.0)
+            # Valor ausente (``score is None``) no falla: desconocido no es
+            # incompatible, simplemente no aporta evidencia.
+            if is_essential and score <= 0.0:
+                essential_failed = True
 
         if not scores:
             # Sin ningún factor disponible no hay evidencia para puntuar.
             return None
 
         total = sum(s * w for s, w in zip(scores, weights)) / sum(weights)
+
+        # Un factor esencial fuera de rango descalifica la categoría aunque
+        # el resto encaje: es el factor que la define.
+        if essential_failed:
+            total = min(total, ESSENTIAL_FAIL_CAP)
 
         # Las playlists de género solo admiten canciones cuyo género encaje
         # (conocido y coincidente); el resto de familias no se ven afectadas.
@@ -334,11 +393,38 @@ class MusicClassifier:
             if score is not None and score >= thresholds.get(name, DEFAULT_THRESHOLD)
         ]
 
+    @staticmethod
+    def _resolve_conflicts(names: List[str], scores: Dict[str, Optional[float]],
+                           kind: str) -> List[str]:
+        """Elimina categorías contradictorias conservando la más afin.
+
+        De cada par de ``CONFLICTING_PAIRS`` presente a la vez en ``names``
+        se descarta el de menor afinidad (empate: orden alfabético, para que
+        el resultado sea determinista). El orden del resto se conserva.
+        """
+        selected = list(names)
+        for first, second in CONFLICTING_PAIRS.get(kind, ()):
+            if first in selected and second in selected:
+                loser = min(
+                    (first, second),
+                    key=lambda name: (float(scores.get(name) or 0.0), name),
+                )
+                selected.remove(loser)
+        return selected
+
     def _build_classification(self, features: Dict, raw: Dict,
                               thresholds: Dict) -> SongClassification:
         """Compone la clasificación de una canción a partir de sus afinidades."""
-        mood = self._select(raw.get('mood', {}), thresholds.get('mood', {}))
-        activity = self._select(raw.get('activity', {}), thresholds.get('activity', {}))
+        mood_scores = raw.get('mood', {})
+        activity_scores = raw.get('activity', {})
+        mood = self._resolve_conflicts(
+            self._select(mood_scores, thresholds.get('mood', {})),
+            mood_scores, 'mood',
+        )
+        activity = self._resolve_conflicts(
+            self._select(activity_scores, thresholds.get('activity', {})),
+            activity_scores, 'activity',
+        )
         genre = self._select(raw.get('genre', {}), thresholds.get('genre', {}))
 
         decades = [

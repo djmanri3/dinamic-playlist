@@ -14,7 +14,29 @@ import mutagen
 
 class AudioAnalyzer:
     """Clase para analizar características de audio de archivos de música."""
-    
+
+    # Versión del esquema de análisis. Se incrementa cuando cambian las
+    # características extraídas: las filas de caché con otra versión se
+    # re-analizan automáticamente.
+    # v3: proxies re-escalados (valence dominante por modo, danceability y
+    #     acousticness con fórmulas más discriminatorias) tras calibrar con
+    #     la biblioteca real; la v2 los comprimía en franjas estrechas.
+    ANALYSIS_VERSION = 3
+
+    # Duración máxima de audio a analizar (segundos). Las pistas más largas
+    # (mezclas, DJ sets) se recortan a un segmento central para no analizar
+    # una hora entera de audio.
+    MAX_ANALYZED_SECONDS = 900.0
+
+    # Perfiles tonales de Krumhansl-Schmuckler para la detección de
+    # tonalidad y modo (mayor/menor).
+    KEY_PROFILES = (
+        # Mayor: C D E F G A B C D E F G
+        (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88),
+        # Menor
+        (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17),
+    )
+
     def __init__(self, config_path: str = "config/config.yaml"):
         """Inicializa el analizador con la configuración."""
         self.config = self._load_config(config_path)
@@ -76,6 +98,11 @@ class AudioAnalyzer:
                 loudness REAL,
                 key INTEGER,
                 time_signature INTEGER,
+                key_confidence REAL,
+                dynamic_range REAL,
+                onset_rate REAL,
+                analysis_error TEXT,
+                analysis_version INTEGER,
                 year INTEGER,
                 genre TEXT,
                 genres TEXT,
@@ -94,6 +121,9 @@ class AudioAnalyzer:
             'bpm': 'REAL', 'tonality': 'INTEGER', 'genres': 'TEXT',
             'genre': 'TEXT', 'file_hash': 'TEXT', 'file_size': 'INTEGER',
             'mtime': 'INTEGER', 'analyzed_at': 'TEXT',
+            'key_confidence': 'REAL', 'dynamic_range': 'REAL',
+            'onset_rate': 'REAL', 'analysis_error': 'TEXT',
+            'analysis_version': 'INTEGER',
         }
         for name, col_type in migrations.items():
             if name not in existing:
@@ -213,89 +243,253 @@ class AudioAnalyzer:
 
         return metadata
     
-    def _extract_audio_features(self, filepath: str) -> Dict:
-        """Extrae características de audio usando librosa."""
-        resample_rate = self.config.get("processing", {}).get("resample_rate", 22050)
+    @classmethod
+    def _estimate_key(cls, chroma_mean) -> tuple:
+        """Estima tonalidad, modo y confianza con Krumhansl-Schmuckler.
+
+        Correlaciona el promedio del cromagrama con los perfiles tonales
+        rotados sus 12 posiciones. Devuelve ``(tonalidad 0-11, modo
+        1=mayor/0=menor, confianza 0-1)``; la confianza es la correlación del
+        mejor ajuste, de modo que un audio atonal o silencioso da valores
+        bajos y el clasificador puede ignorar el modo.
+        """
         try:
-            # Cargar una muestra del audio (primeros 60 s) para el análisis
-            y, sr = librosa.load(filepath, sr=resample_rate, duration=60.0, offset=0.0)
+            x = np.asarray(chroma_mean, dtype=float).ravel()
+            if x.size != 12 or not np.all(np.isfinite(x)) or float(np.std(x)) < 1e-9:
+                return 0, 1, 0.0
+            x = (x - x.mean()) / (x.std() + 1e-9)
+            best_corr, best_key, best_mode = -1.0, 0, 1
+            # KEY_PROFILES[0] es el perfil mayor (mode=1) y [1] el menor
+            # (mode=0): se invierte el índice para respetar ese contrato.
+            for profile_idx, profile in enumerate(cls.KEY_PROFILES):
+                p = np.asarray(profile, dtype=float)
+                p = (p - p.mean()) / (p.std() + 1e-9)
+                for shift in range(12):
+                    corr = float(np.dot(x, np.roll(p, shift)) / 12.0)
+                    if corr > best_corr:
+                        best_corr, best_key = corr, shift
+                        best_mode = 1 - profile_idx
+            confidence = max(0.0, min(1.0, best_corr))
+            return best_key, best_mode, round(confidence, 3)
+        except Exception:
+            return 0, 1, 0.0
+
+    @staticmethod
+    def _estimate_tempo(y, sr, onset_env) -> tuple:
+        """Estima el tempo (BPM) y devuelve ``(tempo, beat_times)``.
+
+        Prueba primero ``beat_track`` (que además devuelve los beats), luego
+        ``beat.tempo`` y, como último recurso antes de rendirse, una
+        heurística sobre la mediana de los intervalos entre picos del
+        envelope de onset. ``beat_times`` es ``None`` si no hay beats.
+        """
+        try:
+            tempo_raw, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
+            tempo_val = float(np.atleast_1d(tempo_raw)[0])
+            if 20.0 <= tempo_val <= 300.0:
+                beat_times = librosa.frames_to_time(
+                    np.asarray(beat_frames).ravel(), sr=sr)
+                return tempo_val, beat_times
+        except Exception:
+            pass
+
+        try:
+            tempo_val = float(np.atleast_1d(librosa.beat.tempo(y=y, sr=sr))[0])
+            if 20.0 <= tempo_val <= 300.0:
+                return tempo_val, None
+        except Exception:
+            pass
+
+        # Heurística final: intervalos entre onsets prominentes.
+        try:
+            peaks = librosa.util.peak_pick(
+                onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5,
+                delta=0.5, wait=max(1, int(sr / 8)),
+            )
+            if len(peaks) >= 4:
+                ioi = np.diff(librosa.frames_to_time(peaks, sr=sr))
+                ioi = ioi[ioi > 1e-6]
+                if ioi.size:
+                    candidate = 60.0 / float(np.median(ioi))
+                    while candidate < 60.0:
+                        candidate *= 2.0
+                    while candidate > 180.0:
+                        candidate /= 2.0
+                    if 20.0 <= candidate <= 300.0:
+                        return candidate, None
+        except Exception:
+            pass
+        return 120.0, None
+
+    @staticmethod
+    def _rhythm_regularity(beat_times, onset_env, sr) -> float:
+        """Regularidad rítmica 0-1: 1 = pulsos perfectamente periódicos.
+
+        Usa los beats estimados si existen y, si no, los picos del envelope
+        de onset. Se mide el coeficiente de variación de los intervalos entre
+        pulsos: una métrica real de "groove", a diferencia de derivar la
+        bailabilidad solo del tempo.
+        """
+        try:
+            if beat_times is not None and len(beat_times) >= 4:
+                times = np.asarray(beat_times, dtype=float)
+            else:
+                peaks = librosa.util.peak_pick(
+                    onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5,
+                    delta=0.5, wait=max(1, int(sr / 8)),
+                )
+                times = librosa.frames_to_time(peaks, sr=sr)
+            if len(times) < 4:
+                return 0.5
+            ioi = np.diff(times)
+            ioi = ioi[ioi > 1e-6]
+            if ioi.size < 3:
+                return 0.5
+            cv = float(np.std(ioi) / (np.mean(ioi) + 1e-9))
+            return max(0.0, min(1.0, 1.0 - cv / 0.5))
+        except Exception:
+            return 0.5
+
+    def _extract_audio_features(self, filepath: str) -> Dict:
+        """Extrae características de audio usando librosa.
+
+        Analiza la pista completa (recortada a ``MAX_ANALYZED_SECONDS`` si
+        es muy larga) en lugar de solo los primeros 60 s, para no sesgar el
+        resultado con intros o pasajes atípicos.
+
+        ``valence``, ``danceability`` y ``acousticness`` son *proxies
+        documentados* combinados a partir de medidas reales (tempo,
+        regularidad rítmica, modo tonal, brillo espectral, energía y
+        densidad de onsets). No equivalen a las etiquetas de servicios
+        comerciales, pero se recalibraron con la biblioteca real para
+        repartirse por todo el rango 0-1: antes el valence tenía un suelo
+        estructural (~0.34) y la danceability un techo comprimido (~0.85),
+        lo que impedía discriminar categorías.
+        """
+        resample_rate = self.config.get("processing", {}).get("resample_rate", 22050)
+
+        # Duración real (etiquetas), útil incluso si la decodificación falla.
+        full_duration = None
+        try:
+            full_duration = float(mutagen.File(filepath).info.length)
+        except Exception:
+            pass
+
+        try:
+            load_kwargs = {"sr": resample_rate, "mono": True}
+            if full_duration and full_duration > self.MAX_ANALYZED_SECONDS:
+                load_kwargs["offset"] = (
+                    full_duration - self.MAX_ANALYZED_SECONDS) / 2.0
+                load_kwargs["duration"] = self.MAX_ANALYZED_SECONDS
+            y, sr = librosa.load(filepath, **load_kwargs)
             if y.size == 0:
                 raise ValueError("Audio vacío o no decodificable")
+            segment_duration = float(y.size) / sr
 
-            # Energía (RMS normalizada a 0..1)
-            rms = float(np.mean(librosa.feature.rms(y=y)[0]))
-            energy = max(0.0, min(1.0, rms * 2.0))
+            # --- Tempo y regularidad rítmica -----------------------------
+            onset_env = librosa.onset.onset_strength(y=y, sr=sr)
+            tempo_val, beat_times = self._estimate_tempo(y, sr, onset_env)
+            regularity = self._rhythm_regularity(beat_times, onset_env, sr)
+            # Ajuste al tempo "estándar" (120 bpm): pendiente más pronunciada
+            # que en versiones anteriores para que separe mejor 100 de 140 bpm.
+            tempo_fit = max(0.0, min(1.0, 1.0 - abs(tempo_val - 120.0) / 60.0))
 
-            # Tempo (BPM) con varias alternativas según la versión de librosa
-            tempo_val = 120.0
-            for tempo_fn in (
-                lambda: librosa.beat.beat_track(y=y, sr=sr)[0],
-                lambda: librosa.feature.rhythm.tempo(y=y, sr=sr),
-                lambda: librosa.beat.tempo(y=y, sr=sr),
-            ):
-                try:
-                    candidate = tempo_fn()
-                    candidate = float(np.atleast_1d(candidate)[0])
-                    if 20.0 <= candidate <= 300.0:
-                        tempo_val = candidate
-                        break
-                except Exception:
-                    continue
+            # --- Tonalidad y modo (Krumhansl-Schmuckler) -----------------
+            chroma = librosa.feature.chroma_stft(
+                y=y, sr=sr, n_fft=4096, hop_length=2048)
+            tonality, mode, key_confidence = self._estimate_key(
+                chroma.mean(axis=1))
 
-            # Zero-crossing rate (proxy de ruido/percusividad)
-            zcr = float(np.mean(librosa.feature.zero_crossing_rate(y)[0]))
+            # --- Energía y rango dinámico --------------------------------
+            rms = librosa.feature.rms(y=y)[0]
+            rms_mean = float(np.mean(rms))
+            energy = max(0.0, min(1.0, rms_mean * 2.0))
+            rms_db = 20.0 * np.log10(np.maximum(rms, 1e-6))
+            dynamic_range = float(
+                np.percentile(rms_db, 95) - np.percentile(rms_db, 5))
 
-            # Centroide espectral (proxy de brillo tonal)
-            centroid = float(np.mean(librosa.feature.spectral_centroid(y=y, sr=sr)[0]))
+            # --- Brillo y densidad rítmica -------------------------------
+            centroid = float(np.mean(librosa.feature.spectral_centroid(
+                y=y, sr=sr)[0]))
             nyquist = (sr / 2.0) if sr else 1.0
             brightness = max(0.0, min(1.0, centroid / nyquist))
+            onset_times = librosa.onset.onset_detect(y=y, sr=sr)
+            onset_rate = min(1.0, (len(onset_times) / segment_duration) / 5.0)
 
-            # Heurísticas derivadas de las características extraídas
-            danceability = max(0.0, min(1.0, 0.5 + (tempo_val - 100.0) / 200.0))
-            valence = max(0.0, min(1.0, 0.35 + energy * 0.5 + brightness * 0.15))
-            acousticness = max(0.0, min(1.0, 0.75 - energy * 0.6))
+            # --- Zero-crossing rate (proxy de ruido/percusividad) --------
+            zcr = float(np.mean(librosa.feature.zero_crossing_rate(y)[0]))
+
+            # --- Proxies compuestos (documentados) -----------------------
+            # El modo solo cuenta si la detección tonal es fiable. El menor
+            # ancla el valence cerca de 0 (las baladas menores deben poder
+            # llegar a ``triste``); si la detección tonal falla se usa un
+            # punto medio neutro. Calibrado con la biblioteca real: sin esta
+            # separación el valence tenía suelo ~0.34 y no discriminaba.
+            mode_score = 0.5
+            if key_confidence >= 0.35:
+                mode_score = 1.0 if mode == 1 else 0.0
+
+            # Bailabilidad: pulso constante + tempo dentro del rango bailable
+            # + densidad de onsets. La música electrónica regular se puntúa
+            # alta de forma honesta; el clasificador la filtra por energía.
+            danceability = max(0.0, min(1.0,
+                0.50 * regularity + 0.35 * tempo_fit + 0.15 * onset_rate))
+            # Valence dominado por el modo tonal, matizado por brillo y
+            # tempo: menor fiable → rango bajo (~0.0-0.45), mayor → alto.
+            valence = max(0.0, min(1.0,
+                0.55 * mode_score + 0.25 * brightness + 0.20 * tempo_fit))
+            # Acústico: lo contrario de denso, percusivo y fuerte. Pista
+            # electrónica a volumen alto con onsets constantes → bajo;
+            # pasaje quieto, esparso y dinámico → alto.
+            dyn_score = max(0.0, min(1.0, (dynamic_range - 5.0) / 12.0))
+            acousticness = max(0.0, min(1.0,
+                0.30 * dyn_score + 0.30 * (1.0 - energy)
+                + 0.40 * (1.0 - onset_rate)))
             instrumentalness = max(0.0, min(1.0, 0.85 - zcr * 2.0))
             liveness = max(0.0, min(1.0, zcr * 2.0))
-            loudness = 20.0 * np.log10(max(rms, 1e-6))
-
-            # Duración real del archivo (no solo del fragmento analizado)
-            try:
-                full_duration = float(mutagen.File(filepath).info.length)
-            except Exception:
-                full_duration = float(librosa.get_duration(y=y, sr=sr))
+            loudness = 20.0 * np.log10(max(rms_mean, 1e-6))
 
             return {
                 'bpm': round(tempo_val, 1),
                 'energy': round(energy, 3),
                 'tempo': round(tempo_val, 1),
-                'tonality': 0,  # Simplificado
-                'mode': 1,  # Simplificado
+                'tonality': tonality,
+                'mode': mode,
+                'key_confidence': key_confidence,
                 'danceability': round(danceability, 3),
                 'valence': round(valence, 3),
                 'acousticness': round(acousticness, 3),
                 'instrumentalness': round(instrumentalness, 3),
                 'liveness': round(liveness, 3),
                 'loudness': round(float(loudness), 2),
-                'duration': round(full_duration, 2),
+                'dynamic_range': round(dynamic_range, 2),
+                'onset_rate': round(onset_rate, 3),
+                'duration': round(full_duration or segment_duration, 2),
             }
         except Exception as e:
             print(f"Error analizando audio ({os.path.basename(filepath)}): {e}")
-            # Valores neutros para no romper la clasificación si falla la decodificación
+            # No se rellenan valores neutros: se marca el error y las
+            # características quedan a ``None``. El clasificador ignora los
+            # factores ausentes en vez de clasificar con datos inventados.
             return {
-                'bpm': 120.0,
-                'energy': 0.5,
-                'tempo': 120.0,
-                'tonality': 0,
-                'mode': 1,
-                'danceability': 0.5,
-                'valence': 0.5,
-                'acousticness': 0.3,
-                'instrumentalness': 0.1,
-                'liveness': 0.1,
-                'loudness': -10.0,
-                'duration': 0.0,
+                'bpm': None,
+                'energy': None,
+                'tempo': None,
+                'tonality': None,
+                'mode': None,
+                'key_confidence': None,
+                'danceability': None,
+                'valence': None,
+                'acousticness': None,
+                'instrumentalness': None,
+                'liveness': None,
+                'loudness': None,
+                'dynamic_range': None,
+                'onset_rate': None,
+                'duration': round(full_duration, 2) if full_duration else 0.0,
+                'analysis_error': str(e)[:200],
             }
-    
+
     def _get_file_info(self, filepath: str) -> Dict:
         """Obtiene información básica del archivo."""
         stat = os.stat(filepath)
@@ -327,12 +521,20 @@ class AudioAnalyzer:
         row = cursor.fetchone()
         
         if row:
-            # Verificar si la caché está válida
-            mtime = row['mtime']
-            file_stat = os.stat(filepath)
-            current_mtime = int(file_stat.st_mtime)
-            
-            if mtime is not None and current_mtime == mtime:
+            # La caché es válida si la versión de análisis coincide y el
+            # archivo no cambió: se acepta mtime idéntico O contenido
+            # idéntico (hash + tamaño), para sobrevivir a copias y
+            # renombres que alteran el mtime.
+            file_info = self._get_file_info(filepath)
+            version_ok = row['analysis_version'] == self.ANALYSIS_VERSION \
+                if 'analysis_version' in row.keys() else False
+            mtime_ok = row['mtime'] is not None \
+                and file_info['mtime'] == row['mtime']
+            content_ok = bool(row['file_hash']) \
+                and row['file_hash'] == file_info['file_hash'] \
+                and row['file_size'] == file_info['file_size']
+
+            if version_ok and (mtime_ok or content_ok):
                 conn.close()
                 return dict(row)
         
@@ -371,16 +573,22 @@ class AudioAnalyzer:
             INSERT OR REPLACE INTO {self.table_name} 
             (filepath, filename, duration, bpm, energy, tempo, tonality, mode,
              danceability, valence, acousticness, instrumentalness, liveness,
-             loudness, year, genre, genres, file_hash, file_size, mtime, analyzed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             loudness, key_confidence, dynamic_range, onset_rate,
+             analysis_error, analysis_version, year, genre, genres,
+             file_hash, file_size, mtime, analyzed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?)
         ''', (
             filepath, result['filename'], result.get('duration', 0.0),
-            result.get('bpm', 0.0), result.get('energy', 0.0), result.get('tempo', 0.0),
-            result.get('tonality', 0), result.get('mode', 0),
-            result.get('danceability', 0.0), result.get('valence', 0.0),
-            result.get('acousticness', 0.0), result.get('instrumentalness', 0.0),
-            result.get('liveness', 0.0), result.get('loudness', 0.0),
-            result.get('year'), self._as_text(result.get('genre')),
+            result.get('bpm'), result.get('energy'), result.get('tempo'),
+            result.get('tonality'), result.get('mode'),
+            result.get('danceability'), result.get('valence'),
+            result.get('acousticness'), result.get('instrumentalness'),
+            result.get('liveness'), result.get('loudness'),
+            result.get('key_confidence'), result.get('dynamic_range'),
+            result.get('onset_rate'), result.get('analysis_error'),
+            self.ANALYSIS_VERSION, result.get('year'),
+            self._as_text(result.get('genre')),
             self._as_text(result.get('genres')), result.get('file_hash', ''),
             result.get('file_size', 0), result.get('mtime', 0),
             datetime.now().isoformat()
